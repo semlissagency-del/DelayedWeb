@@ -207,5 +207,16 @@
     updateConnection();
     render();
   </script>
+
+<script>
+  if ("serviceWorker" in navigator) {
+    window.addEventListener("load", () => {
+      navigator.serviceWorker.register("./service-worker.js")
+        .then(() => console.log("DelayedWeb offline system ready"))
+        .catch(error => console.error("Offline system error:", error));
+    });
+  }
+</script>
+  
 </body>
 </html>
