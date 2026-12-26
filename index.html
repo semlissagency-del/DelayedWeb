@@ -1,3 +1,4 @@
+
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -7,16 +8,20 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="DelayedWeb">
+
   <title>DelayedWeb</title>
   <link rel="manifest" href="manifest.json">
+
   <style>
     * { box-sizing: border-box; }
+
     body {
       margin: 0;
       background: #101522;
       color: #f4f6fb;
       font-family: Arial, sans-serif;
     }
+
     header {
       padding: 22px;
       display: flex;
@@ -24,16 +29,21 @@
       align-items: center;
       border-bottom: 1px solid #293246;
     }
+
     h1 { font-size: 23px; margin: 0; }
+
     .status {
       color: #42d392;
       font-size: 13px;
     }
+
     main {
       width: min(760px, 92%);
       margin: 35px auto;
     }
+
     h2 { font-size: 20px; }
+
     .panel {
       background: #192235;
       border: 1px solid #29364e;
@@ -41,6 +51,7 @@
       padding: 18px;
       margin-bottom: 20px;
     }
+
     textarea {
       width: 100%;
       min-height: 115px;
@@ -51,8 +62,8 @@
       background: #101827;
       color: white;
       font: inherit;
-      outline: none;
     }
+
     button {
       border: 0;
       border-radius: 9px;
@@ -62,21 +73,73 @@
       font-size: 14px;
       font-weight: bold;
       cursor: pointer;
+      margin: 4px 3px 4px 0;
     }
+
     button:hover { background: #2864d4; }
+
+    button:disabled {
+      opacity: 0.4;
+      cursor: not-allowed;
+    }
+
     .secondary { background: #34425b; }
+    .danger { background: #b93848; }
+    .danger:hover { background: #982c3b; }
+
     .task {
       padding: 14px;
       background: #202d43;
       border-radius: 10px;
       margin-top: 10px;
+      overflow-wrap: anywhere;
     }
+
     .task small {
       display: block;
       margin-top: 7px;
       color: #aab8ce;
     }
+
+    .task-top {
+      display: flex;
+      align-items: flex-start;
+      gap: 10px;
+    }
+
+    .task-top input {
+      margin-top: 3px;
+      width: 18px;
+      height: 18px;
+      flex-shrink: 0;
+    }
+
+    .task-content { flex: 1; }
+
     .muted { color: #9aa9c0; }
+
+    .toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 5px;
+      margin: 12px 0;
+    }
+
+    .toolbar label {
+      font-size: 13px;
+      color: #aab8ce;
+      margin-right: 8px;
+    }
+
+    .result {
+      margin-top: 10px;
+      padding: 10px;
+      background: #142c2a;
+      border-radius: 8px;
+      white-space: pre-wrap;
+    }
+
     footer {
       text-align: center;
       color: #7f8ca3;
@@ -85,138 +148,477 @@
     }
   </style>
 </head>
+
 <body>
-  <header>
-    <h1>🌐 DelayedWeb</h1>
-    <div class="status" id="connection">Checking...</div>
-  </header>
 
-  <main>
-    <h2>Your offline internet assistant</h2>
-    <p class="muted">Queue internet tasks now. Process them when you're connected.</p>
+<header>
+  <h1>🌐 DelayedWeb</h1>
+  <div class="status" id="connection">Checking...</div>
+</header>
 
-    <section class="panel">
-      <h3>Create a task</h3>
-      <textarea id="taskInput" placeholder="Example: Find the best Roblox scripting tutorials and summarize them."></textarea>
-      <br><br>
-      <button id="addTask">+ Add task</button>
-    </section>
+<main>
 
-    <section class="panel">
-      <h3>My tasks</h3>
-      <p class="muted" id="taskCount">No tasks yet.</p>
-      <div id="taskList"></div>
-      <br>
-      <button class="secondary" id="clearDone">Clear completed</button>
-    </section>
+  <h2>Your offline internet assistant</h2>
+  <p class="muted">
+    Queue internet tasks now. Process them when you're connected.
+  </p>
 
-    <section class="panel">
-      <h3>Saved results</h3>
-      <div id="results">
-        <p class="muted">Your completed research will appear here.</p>
-      </div>
-    </section>
-  </main>
+  <section class="panel">
+    <h3>Create a task</h3>
 
-  <footer>DelayedWeb · Your internet, on your schedule.</footer>
+    <textarea
+      id="taskInput"
+      placeholder="Example: Find the best Roblox scripting tutorials and summarize them."
+    ></textarea>
 
-  <script>
-    const input = document.getElementById("taskInput");
-    const list = document.getElementById("taskList");
-    const count = document.getElementById("taskCount");
-    const connection = document.getElementById("connection");
+    <br><br>
 
-    let tasks = JSON.parse(localStorage.getItem("delayedTasks") || "[]");
+    <button id="addTask">+ Add task</button>
+  </section>
 
-    function save() {
-      localStorage.setItem("delayedTasks", JSON.stringify(tasks));
+  <section class="panel">
+
+    <h3>My tasks</h3>
+
+    <p class="muted" id="taskCount">Loading tasks...</p>
+
+    <div class="toolbar">
+      <label>
+        <input type="checkbox" id="selectAll">
+        Select all
+      </label>
+    </div>
+
+    <div class="toolbar">
+      <button class="danger" id="deleteSelected" disabled>
+        Delete selected
+      </button>
+
+      <button class="secondary" id="deleteCompleted">
+        Delete completed
+      </button>
+
+      <button class="secondary" id="deletePending">
+        Delete pending
+      </button>
+    </div>
+
+    <div id="taskList"></div>
+
+  </section>
+
+  <section class="panel">
+    <h3>Saved results</h3>
+
+    <div id="results">
+      <p class="muted">Your completed research will appear here.</p>
+    </div>
+  </section>
+
+</main>
+
+<footer>
+  DelayedWeb · Your internet, on your schedule.
+</footer>
+
+<script>
+  // =====================================
+  // DATABASE SETUP
+  // =====================================
+
+  const DB_NAME = "DelayedWebDatabase";
+  const DB_VERSION = 1;
+  const STORE_NAME = "tasks";
+
+  let db;
+  let tasks = [];
+  let selectedIds = new Set();
+
+  const input = document.getElementById("taskInput");
+  const list = document.getElementById("taskList");
+  const count = document.getElementById("taskCount");
+  const connection = document.getElementById("connection");
+
+  function openDatabase() {
+    return new Promise((resolve, reject) => {
+      const request = indexedDB.open(DB_NAME, DB_VERSION);
+
+      request.onupgradeneeded = event => {
+        const database = event.target.result;
+
+        if (!database.objectStoreNames.contains(STORE_NAME)) {
+          database.createObjectStore(STORE_NAME, {
+            keyPath: "id"
+          });
+        }
+      };
+
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+  }
+
+  function getAllTasks() {
+    return new Promise((resolve, reject) => {
+      const transaction = db.transaction(STORE_NAME, "readonly");
+      const request = transaction.objectStore(STORE_NAME).getAll();
+
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+  }
+
+  function saveTask(task) {
+    return new Promise((resolve, reject) => {
+      const transaction = db.transaction(STORE_NAME, "readwrite");
+
+      transaction.objectStore(STORE_NAME).put(task);
+
+      transaction.oncomplete = resolve;
+      transaction.onerror = () => reject(transaction.error);
+      transaction.onabort = () => reject(transaction.error);
+    });
+  }
+
+  function deleteTask(id) {
+    return new Promise((resolve, reject) => {
+      const transaction = db.transaction(STORE_NAME, "readwrite");
+
+      transaction.objectStore(STORE_NAME).delete(id);
+
+      transaction.oncomplete = resolve;
+      transaction.onerror = () => reject(transaction.error);
+    });
+  }
+
+  function deleteMany(ids) {
+    return new Promise((resolve, reject) => {
+      const transaction = db.transaction(STORE_NAME, "readwrite");
+      const store = transaction.objectStore(STORE_NAME);
+
+      ids.forEach(id => store.delete(id));
+
+      transaction.oncomplete = resolve;
+      transaction.onerror = () => reject(transaction.error);
+    });
+  }
+
+  // =====================================
+  // OLD TASK MIGRATION
+  // =====================================
+
+  async function migrateOldTasks() {
+    const oldTasks = JSON.parse(
+      localStorage.getItem("delayedTasks") || "[]"
+    );
+
+    const existingTasks = await getAllTasks();
+
+    if (existingTasks.length === 0 && oldTasks.length > 0) {
+      for (const task of oldTasks) {
+        await saveTask({
+          ...task,
+          createdAt: task.createdAt || new Date().toISOString()
+        });
+      }
     }
+  }
 
-    function updateConnection() {
-      connection.textContent = navigator.onLine
-        ? "● Online"
-        : "● Offline";
-      connection.style.color = navigator.onLine ? "#42d392" : "#ffb454";
-    }
+  // =====================================
+  // CONNECTION STATUS
+  // =====================================
 
-    function render() {
-      list.innerHTML = "";
-      const pending = tasks.filter(t => t.status === "Pending").length;
-      count.textContent = `${pending} pending · ${tasks.length} total`;
+  function updateConnection() {
+    connection.textContent = navigator.onLine
+      ? "● Online"
+      : "● Offline";
 
-      tasks.forEach((task, index) => {
-        const card = document.createElement("div");
-        card.className = "task";
+    connection.style.color = navigator.onLine
+      ? "#42d392"
+      : "#ffb454";
+  }
+
+  window.addEventListener("online", updateConnection);
+  window.addEventListener("offline", updateConnection);
+
+  // =====================================
+  // TASK DISPLAY
+  // =====================================
+
+  async function refreshTasks() {
+    tasks = await getAllTasks();
+    tasks.sort((a, b) => b.id - a.id);
+
+    render();
+  }
+
+  function render() {
+    list.innerHTML = "";
+
+    const pending = tasks.filter(
+      task => task.status === "Pending"
+    ).length;
+
+    const completed = tasks.filter(
+      task => task.status === "Completed"
+    ).length;
+
+    count.textContent =
+      `${pending} pending · ${completed} completed · ${tasks.length} total`;
+
+    const results = document.getElementById("results");
+    results.innerHTML = "";
+
+    const completedTasks = tasks.filter(
+      task => task.status === "Completed" && task.result
+    );
+
+    if (completedTasks.length === 0) {
+      results.textContent = "No completed results yet.";
+      results.className = "muted";
+    } else {
+      completedTasks.forEach(task => {
+        const result = document.createElement("div");
+        result.className = "task";
 
         const title = document.createElement("strong");
         title.textContent = task.text;
 
-        const info = document.createElement("small");
-        info.textContent = task.status;
+        const answer = document.createElement("div");
+        answer.className = "result";
+        answer.textContent = task.result;
 
-        card.append(title, info);
-
-        if (task.result) {
-          const result = document.createElement("p");
-          result.textContent = task.result;
-          card.appendChild(result);
-        }
-
-        if (task.status === "Pending") {
-          const remove = document.createElement("button");
-          remove.className = "secondary";
-          remove.textContent = "Remove";
-          remove.style.marginTop = "10px";
-          remove.onclick = () => {
-            tasks.splice(index, 1);
-            save();
-            render();
-          };
-          card.appendChild(remove);
-        }
-
-        list.appendChild(card);
+        result.append(title, answer);
+        results.appendChild(result);
       });
     }
 
-    document.getElementById("addTask").onclick = () => {
-      const text = input.value.trim();
-      if (!text) return;
+    tasks.forEach(task => {
+      const card = document.createElement("div");
+      card.className = "task";
 
-      tasks.unshift({
-        id: Date.now(),
-        text,
-        status: "Pending",
-        result: ""
+      const top = document.createElement("div");
+      top.className = "task-top";
+
+      const checkbox = document.createElement("input");
+      checkbox.type = "checkbox";
+      checkbox.checked = selectedIds.has(task.id);
+
+      checkbox.addEventListener("change", () => {
+        if (checkbox.checked) {
+          selectedIds.add(task.id);
+        } else {
+          selectedIds.delete(task.id);
+        }
+
+        updateSelection();
       });
 
+      const content = document.createElement("div");
+      content.className = "task-content";
+
+      const title = document.createElement("strong");
+      title.textContent = task.text;
+
+      const info = document.createElement("small");
+      info.textContent =
+        `${task.status} · Created: ${
+          task.createdAt
+            ? new Date(task.createdAt).toLocaleString()
+            : "Unknown"
+        }`;
+
+      content.append(title, info);
+
+      if (task.result) {
+        const answer = document.createElement("div");
+        answer.className = "result";
+        answer.textContent = task.result;
+        content.appendChild(answer);
+      }
+
+      top.append(checkbox, content);
+      card.appendChild(top);
+
+      const remove = document.createElement("button");
+      remove.className = "secondary";
+      remove.textContent = "Delete";
+
+      remove.addEventListener("click", async () => {
+        await deleteTask(task.id);
+        selectedIds.delete(task.id);
+        await refreshTasks();
+      });
+
+      card.appendChild(remove);
+      list.appendChild(card);
+    });
+
+    updateSelection();
+  }
+
+  // =====================================
+  // SELECTION
+  // =====================================
+
+  function updateSelection() {
+    const selectAll = document.getElementById("selectAll");
+
+    const selectedCount = tasks.filter(
+      task => selectedIds.has(task.id)
+    ).length;
+
+    selectAll.checked =
+      tasks.length > 0 && selectedCount === tasks.length;
+
+    selectAll.indeterminate =
+      selectedCount > 0 && selectedCount < tasks.length;
+
+    document.getElementById("deleteSelected").disabled =
+      selectedCount === 0;
+  }
+
+  document.getElementById("selectAll").addEventListener(
+    "change",
+    event => {
+      if (event.target.checked) {
+        tasks.forEach(task => selectedIds.add(task.id));
+      } else {
+        selectedIds.clear();
+      }
+
+      render();
+    }
+  );
+
+  // =====================================
+  // BULK DELETE
+  // =====================================
+
+  document.getElementById("deleteSelected").onclick =
+    async () => {
+      if (selectedIds.size === 0) return;
+
+      const confirmed = confirm(
+        `Delete ${selectedIds.size} selected tasks permanently?`
+      );
+
+      if (!confirmed) return;
+
+      await deleteMany([...selectedIds]);
+
+      selectedIds.clear();
+      await refreshTasks();
+    };
+
+  document.getElementById("deleteCompleted").onclick =
+    async () => {
+      const ids = tasks
+        .filter(task => task.status === "Completed")
+        .map(task => task.id);
+
+      if (ids.length === 0) {
+        alert("There are no completed tasks.");
+        return;
+      }
+
+      if (!confirm(`Delete all ${ids.length} completed tasks?`)) {
+        return;
+      }
+
+      await deleteMany(ids);
+      await refreshTasks();
+    };
+
+  document.getElementById("deletePending").onclick =
+    async () => {
+      const ids = tasks
+        .filter(task => task.status === "Pending")
+        .map(task => task.id);
+
+      if (ids.length === 0) {
+        alert("There are no pending tasks.");
+        return;
+      }
+
+      if (!confirm(`Delete all ${ids.length} pending tasks?`)) {
+        return;
+      }
+
+      await deleteMany(ids);
+      await refreshTasks();
+    };
+
+  // =====================================
+  // ADD TASK
+  // =====================================
+
+  document.getElementById("addTask").onclick =
+    async () => {
+      const text = input.value.trim();
+
+      if (!text) {
+        alert("Please enter a task.");
+        return;
+      }
+
+      const task = {
+        id: Date.now() + Math.random(),
+        text: text,
+        status: "Pending",
+        result: "",
+        createdAt: new Date().toISOString()
+      };
+
+      await saveTask(task);
+
       input.value = "";
-      save();
-      render();
+      await refreshTasks();
     };
 
-    document.getElementById("clearDone").onclick = () => {
-      tasks = tasks.filter(t => t.status !== "Completed");
-      save();
-      render();
-    };
+  // =====================================
+  // START APPLICATION
+  // =====================================
 
-    window.addEventListener("online", updateConnection);
-    window.addEventListener("offline", updateConnection);
+  async function startApp() {
+    try {
+      db = await openDatabase();
 
-    updateConnection();
-    render();
-  </script>
+      await migrateOldTasks();
+      await refreshTasks();
 
-<script>
+      updateConnection();
+
+      console.log("DelayedWeb database ready.");
+
+    } catch (error) {
+      console.error(error);
+
+      count.textContent =
+        "Database error. Your tasks could not be loaded.";
+
+      alert(
+        "DelayedWeb could not open its database. " +
+        "Please check that your browser supports IndexedDB."
+      );
+    }
+  }
+
+  startApp();
+
+  // =====================================
+  // SERVICE WORKER
+  // =====================================
+
   if ("serviceWorker" in navigator) {
     window.addEventListener("load", () => {
       navigator.serviceWorker.register("./service-worker.js")
-        .then(() => console.log("DelayedWeb offline system ready"))
-        .catch(error => console.error("Offline system error:", error));
+        .then(() => console.log("Offline system ready"))
+        .catch(error => console.error(error));
     });
   }
+
 </script>
-  
+
 </body>
 </html>
