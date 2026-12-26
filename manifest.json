@@ -1,0 +1,11 @@
+{
+  "name": "DelayedWeb",
+  "short_name": "DelayedWeb",
+  "description": "Your offline-first AI internet assistant",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#101522",
+  "theme_color": "#101522",
+  "orientation": "portrait",
+  "icons": []
+}
