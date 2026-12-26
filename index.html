@@ -158,6 +158,20 @@
       margin-top: 9px;
     }
 
+    .switch-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 10px 0;
+    }
+
+    .switch-row input {
+      width: 21px;
+      height: 21px;
+      accent-color: #3978ed;
+    }
+
     footer {
       text-align: center;
       color: #7f8ca3;
@@ -178,8 +192,31 @@
 
   <h2>Your offline internet assistant</h2>
   <p class="muted">
-    Queue internet tasks now. Process them when you're connected.
+    Queue internet tasks now. Open them when you're connected.
   </p>
+
+  <!-- SETTINGS -->
+
+  <section class="panel">
+    <h3>Settings</h3>
+
+    <div class="switch-row">
+      <div>
+        <strong>Website opening</strong>
+        <div class="help-text">
+          Allow tasks to open their selected website.
+        </div>
+      </div>
+
+      <input type="checkbox" id="websiteMode" checked>
+    </div>
+
+    <p class="help-text" id="modeStatus">
+      Website opening is ON.
+    </p>
+  </section>
+
+  <!-- CREATE TASK -->
 
   <section class="panel">
     <h3>Create a task</h3>
@@ -203,8 +240,8 @@
     </select>
 
     <p class="help-text">
-      Automatic is reserved for future automatic routing.
-      Choosing an AI here saves your preferred destination with the task.
+      Automatic is reserved for a future routing feature.
+      Select a specific service to open it.
     </p>
 
     <br>
@@ -212,8 +249,9 @@
     <button id="addTask">+ Add task</button>
   </section>
 
-  <section class="panel">
+  <!-- TASK LIST -->
 
+  <section class="panel">
     <h3>My tasks</h3>
 
     <p class="muted" id="taskCount">Loading tasks...</p>
@@ -240,8 +278,9 @@
     </div>
 
     <div id="taskList"></div>
-
   </section>
+
+  <!-- RESULTS -->
 
   <section class="panel">
     <h3>Saved results</h3>
@@ -259,7 +298,7 @@
 
 <script>
   // =====================================
-  // DATABASE SETUP
+  // DATABASE
   // =====================================
 
   const DB_NAME = "DelayedWebDatabase";
@@ -277,6 +316,10 @@
   const list = document.getElementById("taskList");
   const count = document.getElementById("taskCount");
   const connection = document.getElementById("connection");
+
+  // =====================================
+  // DATABASE FUNCTIONS
+  // =====================================
 
   function openDatabase() {
     return new Promise((resolve, reject) => {
@@ -344,7 +387,7 @@
   }
 
   // =====================================
-  // DESTINATION NAMES
+  // DESTINATIONS
   // =====================================
 
   const destinationNames = {
@@ -356,8 +399,144 @@
     copilot: "Microsoft Copilot"
   };
 
+  const destinationUrls = {
+    chatgpt: "https://chatgpt.com/",
+    gemini: "https://gemini.google.com/app",
+    claude: "https://claude.ai/new",
+    copilot: "https://copilot.microsoft.com/"
+  };
+
   function getDestinationName(destination) {
     return destinationNames[destination] || "🤖 Automatic";
+  }
+
+  // =====================================
+  // WEBSITE OPENING SWITCH
+  // =====================================
+
+  const websiteMode = document.getElementById("websiteMode");
+  const modeStatus = document.getElementById("modeStatus");
+
+  websiteMode.checked =
+    localStorage.getItem("delayedWebWebsiteMode") !== "off";
+
+  function updateWebsiteMode() {
+    const enabled = websiteMode.checked;
+
+    localStorage.setItem(
+      "delayedWebWebsiteMode",
+      enabled ? "on" : "off"
+    );
+
+    modeStatus.textContent = enabled
+      ? "Website opening is ON. You can open your tasks."
+      : "Website opening is OFF. Tasks cannot be opened.";
+    
+    render();
+  }
+
+  websiteMode.addEventListener("change", updateWebsiteMode);
+  updateWebsiteMode();
+
+  // =====================================
+  // OPEN TASK
+  // =====================================
+
+  async function copyQuestion(text) {
+    try {
+      if (navigator.clipboard && window.isSecureContext) {
+        await navigator.clipboard.writeText(text);
+        return true;
+      }
+    } catch (error) {
+      console.warn("Clipboard API failed:", error);
+    }
+
+    // Fallback for browsers without Clipboard API access.
+    try {
+      const temporary = document.createElement("textarea");
+      temporary.value = text;
+      temporary.style.position = "fixed";
+      temporary.style.opacity = "0";
+
+      document.body.appendChild(temporary);
+      temporary.select();
+
+      const copied = document.execCommand("copy");
+      temporary.remove();
+
+      return copied;
+    } catch (error) {
+      return false;
+    }
+  }
+
+  async function openTask(task) {
+    if (!websiteMode.checked) {
+      alert("Website opening is turned OFF in Settings.");
+      return;
+    }
+
+    if (!navigator.onLine) {
+      alert("You are offline. Connect to the internet before opening this task.");
+      return;
+    }
+
+    const destination = task.destination || "automatic";
+
+    if (destination === "automatic") {
+      alert(
+        "Automatic routing is not available yet. " +
+        "Edit or recreate this task with a specific destination."
+      );
+      return;
+    }
+
+    if (destination === "google") {
+      const url =
+        "https://www.google.com/search?q=" +
+        encodeURIComponent(task.text);
+
+      const tab = window.open(url, "_blank");
+
+      if (!tab) {
+        alert("Your browser blocked the new tab. Allow popups for DelayedWeb.");
+      }
+
+      return;
+    }
+
+    const url = destinationUrls[destination];
+
+    if (!url) {
+      alert("This destination is not supported.");
+      return;
+    }
+
+    // Open immediately from the button click so popup blockers
+    // are less likely to block it.
+    const tab = window.open(url, "_blank");
+
+    if (!tab) {
+      alert("Your browser blocked the new tab. Allow popups for DelayedWeb.");
+      return;
+    }
+
+    const copied = await copyQuestion(task.text);
+
+    if (copied) {
+      alert(
+        getDestinationName(destination) +
+        " opened. Your question has been copied. " +
+        "Paste it into the AI chat."
+      );
+    } else {
+      prompt(
+        "Copy this question and paste it into " +
+        getDestinationName(destination) + ":",
+        task.text
+      );
+    }
   }
 
   // =====================================
@@ -424,6 +603,8 @@
     count.textContent =
       `${pending} pending · ${completed} completed · ${tasks.length} total`;
 
+    // Saved results
+
     const results = document.getElementById("results");
     results.innerHTML = "";
 
@@ -435,6 +616,8 @@
       results.textContent = "No completed results yet.";
       results.className = "muted";
     } else {
+      results.className = "";
+
       completedTasks.forEach(task => {
         const result = document.createElement("div");
         result.className = "task";
@@ -455,6 +638,8 @@
         results.appendChild(result);
       });
     }
+
+    // Task cards
 
     tasks.forEach(task => {
       const card = document.createElement("div");
@@ -508,6 +693,22 @@
 
       top.append(checkbox, content);
       card.appendChild(top);
+
+      // Open task button
+
+      const openButton = document.createElement("button");
+      openButton.textContent = "Open task";
+      openButton.disabled =
+        !websiteMode.checked || !navigator.onLine ||
+        task.status === "Completed";
+
+      openButton.addEventListener("click", () => {
+        openTask(task);
+      });
+
+      card.appendChild(openButton);
+
+      // Delete button
 
       const remove = document.createElement("button");
       remove.className = "secondary";
