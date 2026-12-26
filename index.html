@@ -1,0 +1,211 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#101522">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="DelayedWeb">
+  <title>DelayedWeb</title>
+  <link rel="manifest" href="manifest.json">
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: #101522;
+      color: #f4f6fb;
+      font-family: Arial, sans-serif;
+    }
+    header {
+      padding: 22px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      border-bottom: 1px solid #293246;
+    }
+    h1 { font-size: 23px; margin: 0; }
+    .status {
+      color: #42d392;
+      font-size: 13px;
+    }
+    main {
+      width: min(760px, 92%);
+      margin: 35px auto;
+    }
+    h2 { font-size: 20px; }
+    .panel {
+      background: #192235;
+      border: 1px solid #29364e;
+      border-radius: 14px;
+      padding: 18px;
+      margin-bottom: 20px;
+    }
+    textarea {
+      width: 100%;
+      min-height: 115px;
+      resize: vertical;
+      padding: 14px;
+      border: 1px solid #38465e;
+      border-radius: 10px;
+      background: #101827;
+      color: white;
+      font: inherit;
+      outline: none;
+    }
+    button {
+      border: 0;
+      border-radius: 9px;
+      padding: 12px 17px;
+      background: #3978ed;
+      color: white;
+      font-size: 14px;
+      font-weight: bold;
+      cursor: pointer;
+    }
+    button:hover { background: #2864d4; }
+    .secondary { background: #34425b; }
+    .task {
+      padding: 14px;
+      background: #202d43;
+      border-radius: 10px;
+      margin-top: 10px;
+    }
+    .task small {
+      display: block;
+      margin-top: 7px;
+      color: #aab8ce;
+    }
+    .muted { color: #9aa9c0; }
+    footer {
+      text-align: center;
+      color: #7f8ca3;
+      padding: 30px;
+      font-size: 12px;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>🌐 DelayedWeb</h1>
+    <div class="status" id="connection">Checking...</div>
+  </header>
+
+  <main>
+    <h2>Your offline internet assistant</h2>
+    <p class="muted">Queue internet tasks now. Process them when you're connected.</p>
+
+    <section class="panel">
+      <h3>Create a task</h3>
+      <textarea id="taskInput" placeholder="Example: Find the best Roblox scripting tutorials and summarize them."></textarea>
+      <br><br>
+      <button id="addTask">+ Add task</button>
+    </section>
+
+    <section class="panel">
+      <h3>My tasks</h3>
+      <p class="muted" id="taskCount">No tasks yet.</p>
+      <div id="taskList"></div>
+      <br>
+      <button class="secondary" id="clearDone">Clear completed</button>
+    </section>
+
+    <section class="panel">
+      <h3>Saved results</h3>
+      <div id="results">
+        <p class="muted">Your completed research will appear here.</p>
+      </div>
+    </section>
+  </main>
+
+  <footer>DelayedWeb · Your internet, on your schedule.</footer>
+
+  <script>
+    const input = document.getElementById("taskInput");
+    const list = document.getElementById("taskList");
+    const count = document.getElementById("taskCount");
+    const connection = document.getElementById("connection");
+
+    let tasks = JSON.parse(localStorage.getItem("delayedTasks") || "[]");
+
+    function save() {
+      localStorage.setItem("delayedTasks", JSON.stringify(tasks));
+    }
+
+    function updateConnection() {
+      connection.textContent = navigator.onLine
+        ? "● Online"
+        : "● Offline";
+      connection.style.color = navigator.onLine ? "#42d392" : "#ffb454";
+    }
+
+    function render() {
+      list.innerHTML = "";
+      const pending = tasks.filter(t => t.status === "Pending").length;
+      count.textContent = `${pending} pending · ${tasks.length} total`;
+
+      tasks.forEach((task, index) => {
+        const card = document.createElement("div");
+        card.className = "task";
+
+        const title = document.createElement("strong");
+        title.textContent = task.text;
+
+        const info = document.createElement("small");
+        info.textContent = task.status;
+
+        card.append(title, info);
+
+        if (task.result) {
+          const result = document.createElement("p");
+          result.textContent = task.result;
+          card.appendChild(result);
+        }
+
+        if (task.status === "Pending") {
+          const remove = document.createElement("button");
+          remove.className = "secondary";
+          remove.textContent = "Remove";
+          remove.style.marginTop = "10px";
+          remove.onclick = () => {
+            tasks.splice(index, 1);
+            save();
+            render();
+          };
+          card.appendChild(remove);
+        }
+
+        list.appendChild(card);
+      });
+    }
+
+    document.getElementById("addTask").onclick = () => {
+      const text = input.value.trim();
+      if (!text) return;
+
+      tasks.unshift({
+        id: Date.now(),
+        text,
+        status: "Pending",
+        result: ""
+      });
+
+      input.value = "";
+      save();
+      render();
+    };
+
+    document.getElementById("clearDone").onclick = () => {
+      tasks = tasks.filter(t => t.status !== "Completed");
+      save();
+      render();
+    };
+
+    window.addEventListener("online", updateConnection);
+    window.addEventListener("offline", updateConnection);
+
+    updateConnection();
+    render();
+  </script>
+</body>
+</html>
