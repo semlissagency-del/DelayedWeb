@@ -91,6 +91,10 @@
     .secondary { background: #34425b; }
     .danger { background: #b93848; }
     .danger:hover { background: #982c3b; }
+    .success { background: #18865c; }
+    .success:hover { background: #126c49; }
+    .warning { background: #9a6b20; }
+    .warning:hover { background: #805719; }
 
     .task {
       padding: 14px;
@@ -171,6 +175,26 @@
       height: 21px;
       accent-color: #3978ed;
     }
+
+    .task-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 5px;
+      margin-top: 10px;
+    }
+
+    .task-actions button {
+      margin: 0;
+    }
+
+    .task-status {
+      font-weight: bold;
+    }
+
+    .status-pending { color: #f0c36a; }
+    .status-progress { color: #8fb5ff; }
+    .status-completed { color: #42d392; }
+    .status-failed { color: #ff8585; }
 
     footer {
       text-align: center;
@@ -431,12 +455,91 @@
     modeStatus.textContent = enabled
       ? "Website opening is ON. You can open your tasks."
       : "Website opening is OFF. Tasks cannot be opened.";
-    
+
     render();
   }
 
   websiteMode.addEventListener("change", updateWebsiteMode);
-  updateWebsiteMode();
+
+  // =====================================
+  // TASK STATUS UPDATES
+  // =====================================
+
+  async function setTaskStatus(taskId, newStatus) {
+    const task = tasks.find(item => item.id === taskId);
+
+    if (!task) return;
+
+    task.status = newStatus;
+    task.updatedAt = new Date().toISOString();
+
+    await saveTask(task);
+    await refreshTasks();
+  }
+
+  async function markCompleted(taskId) {
+    await setTaskStatus(taskId, "Completed");
+  }
+
+  async function markFailed(taskId) {
+    await setTaskStatus(taskId, "Failed");
+  }
+
+  async function markStillWorking(taskId) {
+    await setTaskStatus(taskId, "In Progress");
+
+    alert("Task remains In Progress.");
+  }
+
+  // =====================================
+  // RETURN PROMPT
+  // =====================================
+
+  const RETURN_TASK_KEY = "delayedWebLastOpenedTask";
+
+  async function checkReturnPrompt() {
+    if (!db || document.visibilityState !== "visible") {
+      return;
+    }
+
+    const savedId = localStorage.getItem(RETURN_TASK_KEY);
+
+    if (!savedId) return;
+
+    // Clear it before displaying the prompt so it cannot
+    // appear multiple times from repeated focus events.
+    localStorage.removeItem(RETURN_TASK_KEY);
+
+    const task = tasks.find(
+      item => String(item.id) === savedId
+    );
+
+    if (!task || task.status !== "In Progress") {
+      return;
+    }
+
+    const finished = confirm(
+      "You opened this task:\n\n" +
+      task.text +
+      "\n\nDid you finish it?\n\n" +
+      "OK = Mark completed\n" +
+      "Cancel = Still working"
+    );
+
+    if (finished) {
+      await markCompleted(task.id);
+    }
+  }
+
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible") {
+      checkReturnPrompt();
+    }
+  });
+
+  window.addEventListener("focus", () => {
+    checkReturnPrompt();
+  });
 
   // =====================================
   // OPEN TASK
@@ -452,7 +555,6 @@
       console.warn("Clipboard API failed:", error);
     }
 
-    // Fallback for browsers without Clipboard API access.
     try {
       const temporary = document.createElement("textarea");
       temporary.value = text;
@@ -482,6 +584,11 @@
       return;
     }
 
+    if (task.status === "Completed") {
+      alert("This task is already completed.");
+      return;
+    }
+
     const destination = task.destination || "automatic";
 
     if (destination === "automatic") {
@@ -492,33 +599,44 @@
       return;
     }
 
+    let url;
+
     if (destination === "google") {
-      const url =
+      url =
         "https://www.google.com/search?q=" +
         encodeURIComponent(task.text);
-
-      const tab = window.open(url, "_blank");
-
-      if (!tab) {
-        alert("Your browser blocked the new tab. Allow popups for DelayedWeb.");
-      }
-
-      return;
+    } else {
+      url = destinationUrls[destination];
     }
-
-    const url = destinationUrls[destination];
 
     if (!url) {
       alert("This destination is not supported.");
       return;
     }
 
-    // Open immediately from the button click so popup blockers
-    // are less likely to block it.
+    // Open immediately from the button click.
     const tab = window.open(url, "_blank");
 
     if (!tab) {
       alert("Your browser blocked the new tab. Allow popups for DelayedWeb.");
+      return;
+    }
+
+    // Remember which task was opened.
+    localStorage.setItem(
+      RETURN_TASK_KEY,
+      String(task.id)
+    );
+
+    // Mark the task as started, not completed.
+    await setTaskStatus(task.id, "In Progress");
+
+    if (destination === "google") {
+      alert(
+        "Google Search opened.\n\n" +
+        "This task is now marked In Progress. " +
+        "Return to DelayedWeb when you finish."
+      );
       return;
     }
 
@@ -527,8 +645,9 @@
     if (copied) {
       alert(
         getDestinationName(destination) +
-        " opened. Your question has been copied. " +
-        "Paste it into the AI chat."
+        " opened. Your question has been copied.\n\n" +
+        "Paste it into the AI chat. " +
+        "Return to DelayedWeb when you finish."
       );
     } else {
       prompt(
@@ -555,6 +674,7 @@
         await saveTask({
           ...task,
           destination: task.destination || "automatic",
+          status: task.status || "Pending",
           createdAt: task.createdAt || new Date().toISOString()
         });
       }
@@ -589,6 +709,13 @@
     render();
   }
 
+  function getStatusClass(status) {
+    if (status === "Completed") return "status-completed";
+    if (status === "In Progress") return "status-progress";
+    if (status === "Failed") return "status-failed";
+    return "status-pending";
+  }
+
   function render() {
     list.innerHTML = "";
 
@@ -596,14 +723,26 @@
       task => task.status === "Pending"
     ).length;
 
+    const inProgress = tasks.filter(
+      task => task.status === "In Progress"
+    ).length;
+
     const completed = tasks.filter(
       task => task.status === "Completed"
     ).length;
 
-    count.textContent =
-      `${pending} pending · ${completed} completed · ${tasks.length} total`;
+    const failed = tasks.filter(
+      task => task.status === "Failed"
+    ).length;
 
-    // Saved results
+    count.textContent =
+      `${pending} pending · ` +
+      `${inProgress} in progress · ` +
+      `${completed} completed · ` +
+      `${failed} failed · ` +
+      `${tasks.length} total`;
+
+    // SAVED RESULTS
 
     const results = document.getElementById("results");
     results.innerHTML = "";
@@ -613,7 +752,7 @@
     );
 
     if (completedTasks.length === 0) {
-      results.textContent = "No completed results yet.";
+      results.textContent = "No saved answers yet.";
       results.className = "muted";
     } else {
       results.className = "";
@@ -639,7 +778,7 @@
       });
     }
 
-    // Task cards
+    // TASK CARDS
 
     tasks.forEach(task => {
       const card = document.createElement("div");
@@ -675,12 +814,21 @@
         getDestinationName(task.destination);
 
       const info = document.createElement("small");
-      info.textContent =
-        `${task.status} · Created: ${
-          task.createdAt
+
+      const status = document.createElement("span");
+      status.className =
+        "task-status " + getStatusClass(task.status);
+      status.textContent = task.status || "Pending";
+
+      info.appendChild(status);
+      info.appendChild(
+        document.createTextNode(
+          " · Created: " +
+          (task.createdAt
             ? new Date(task.createdAt).toLocaleString()
-            : "Unknown"
-        }`;
+            : "Unknown")
+        )
+      );
 
       content.append(title, destination, info);
 
@@ -694,27 +842,95 @@
       top.append(checkbox, content);
       card.appendChild(top);
 
-      // Open task button
+      // TASK ACTIONS
+
+      const actions = document.createElement("div");
+      actions.className = "task-actions";
+
+      // OPEN TASK
 
       const openButton = document.createElement("button");
-      openButton.textContent = "Open task";
+      openButton.textContent =
+        task.status === "In Progress" ? "Open again" : "Open task";
+
       openButton.disabled =
-        !websiteMode.checked || !navigator.onLine ||
+        !websiteMode.checked ||
+        !navigator.onLine ||
         task.status === "Completed";
 
       openButton.addEventListener("click", () => {
         openTask(task);
       });
 
-      card.appendChild(openButton);
+      actions.appendChild(openButton);
 
-      // Delete button
+      // MARK COMPLETED
+
+      if (task.status !== "Completed") {
+        const completeButton = document.createElement("button");
+        completeButton.className = "success";
+        completeButton.textContent = "Mark completed";
+
+        completeButton.addEventListener("click", async () => {
+          if (!confirm("Mark this task as completed?")) return;
+
+          if (localStorage.getItem(RETURN_TASK_KEY) === String(task.id)) {
+            localStorage.removeItem(RETURN_TASK_KEY);
+          }
+
+          await markCompleted(task.id);
+        });
+
+        actions.appendChild(completeButton);
+      }
+
+      // STILL WORKING
+
+      if (task.status === "In Progress") {
+        const workingButton = document.createElement("button");
+        workingButton.className = "warning";
+        workingButton.textContent = "Still working";
+
+        workingButton.addEventListener("click", () => {
+          markStillWorking(task.id);
+        });
+
+        actions.appendChild(workingButton);
+      }
+
+      // MARK FAILED
+
+      if (task.status !== "Completed" && task.status !== "Failed") {
+        const failedButton = document.createElement("button");
+        failedButton.className = "danger";
+        failedButton.textContent = "Mark failed";
+
+        failedButton.addEventListener("click", async () => {
+          if (!confirm("Mark this task as failed?")) return;
+
+          if (localStorage.getItem(RETURN_TASK_KEY) === String(task.id)) {
+            localStorage.removeItem(RETURN_TASK_KEY);
+          }
+
+          await markFailed(task.id);
+        });
+
+        actions.appendChild(failedButton);
+      }
+
+      card.appendChild(actions);
+
+      // DELETE BUTTON
 
       const remove = document.createElement("button");
       remove.className = "secondary";
       remove.textContent = "Delete";
 
       remove.addEventListener("click", async () => {
+        if (localStorage.getItem(RETURN_TASK_KEY) === String(task.id)) {
+          localStorage.removeItem(RETURN_TASK_KEY);
+        }
+
         await deleteTask(task.id);
         selectedIds.delete(task.id);
         await refreshTasks();
@@ -775,7 +991,15 @@
 
       if (!confirmed) return;
 
-      await deleteMany([...selectedIds]);
+      const idsToDelete = [...selectedIds];
+
+      const lastOpened = localStorage.getItem(RETURN_TASK_KEY);
+
+      if (idsToDelete.some(id => String(id) === lastOpened)) {
+        localStorage.removeItem(RETURN_TASK_KEY);
+      }
+
+      await deleteMany(idsToDelete);
 
       selectedIds.clear();
       await refreshTasks();
@@ -863,6 +1087,10 @@
 
       updateConnection();
 
+      // Check whether the user returned to the app
+      // after opening a task in another tab.
+      await checkReturnPrompt();
+
       console.log("DelayedWeb database ready.");
 
     } catch (error) {
@@ -878,6 +1106,7 @@
     }
   }
 
+  updateWebsiteMode();
   startApp();
 
   // =====================================
