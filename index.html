@@ -52,10 +52,8 @@
       margin-bottom: 20px;
     }
 
-    textarea {
+    textarea, select {
       width: 100%;
-      min-height: 115px;
-      resize: vertical;
       padding: 14px;
       border: 1px solid #38465e;
       border-radius: 10px;
@@ -63,6 +61,13 @@
       color: white;
       font: inherit;
     }
+
+    textarea {
+      min-height: 115px;
+      resize: vertical;
+    }
+
+    select { margin-top: 8px; }
 
     button {
       border: 0;
@@ -140,6 +145,19 @@
       white-space: pre-wrap;
     }
 
+    .destination-label {
+      color: #8fb5ff;
+      font-size: 13px;
+      margin-top: 8px;
+    }
+
+    .help-text {
+      font-size: 12px;
+      line-height: 1.5;
+      color: #9aa9c0;
+      margin-top: 9px;
+    }
+
     footer {
       text-align: center;
       color: #7f8ca3;
@@ -172,6 +190,24 @@
     ></textarea>
 
     <br><br>
+
+    <label for="taskDestination">Where should this task go?</label>
+
+    <select id="taskDestination">
+      <option value="automatic">🤖 Automatic</option>
+      <option value="google">🔎 Google Search</option>
+      <option value="chatgpt">ChatGPT</option>
+      <option value="gemini">Google Gemini</option>
+      <option value="claude">Claude</option>
+      <option value="copilot">Microsoft Copilot</option>
+    </select>
+
+    <p class="help-text">
+      Automatic is reserved for future automatic routing.
+      Choosing an AI here saves your preferred destination with the task.
+    </p>
+
+    <br>
 
     <button id="addTask">+ Add task</button>
   </section>
@@ -235,6 +271,9 @@
   let selectedIds = new Set();
 
   const input = document.getElementById("taskInput");
+  const destinationInput =
+    document.getElementById("taskDestination");
+
   const list = document.getElementById("taskList");
   const count = document.getElementById("taskCount");
   const connection = document.getElementById("connection");
@@ -300,7 +339,25 @@
 
       transaction.oncomplete = resolve;
       transaction.onerror = () => reject(transaction.error);
+      transaction.onabort = () => reject(transaction.error);
     });
+  }
+
+  // =====================================
+  // DESTINATION NAMES
+  // =====================================
+
+  const destinationNames = {
+    automatic: "🤖 Automatic",
+    google: "🔎 Google Search",
+    chatgpt: "ChatGPT",
+    gemini: "Google Gemini",
+    claude: "Claude",
+    copilot: "Microsoft Copilot"
+  };
+
+  function getDestinationName(destination) {
+    return destinationNames[destination] || "🤖 Automatic";
   }
 
   // =====================================
@@ -318,6 +375,7 @@
       for (const task of oldTasks) {
         await saveTask({
           ...task,
+          destination: task.destination || "automatic",
           createdAt: task.createdAt || new Date().toISOString()
         });
       }
@@ -384,11 +442,16 @@
         const title = document.createElement("strong");
         title.textContent = task.text;
 
+        const destination = document.createElement("small");
+        destination.textContent =
+          "Destination: " +
+          getDestinationName(task.destination);
+
         const answer = document.createElement("div");
         answer.className = "result";
         answer.textContent = task.result;
 
-        result.append(title, answer);
+        result.append(title, destination, answer);
         results.appendChild(result);
       });
     }
@@ -420,6 +483,12 @@
       const title = document.createElement("strong");
       title.textContent = task.text;
 
+      const destination = document.createElement("div");
+      destination.className = "destination-label";
+      destination.textContent =
+        "Destination: " +
+        getDestinationName(task.destination);
+
       const info = document.createElement("small");
       info.textContent =
         `${task.status} · Created: ${
@@ -428,7 +497,7 @@
             : "Unknown"
         }`;
 
-      content.append(title, info);
+      content.append(title, destination, info);
 
       if (task.result) {
         const answer = document.createElement("div");
@@ -556,6 +625,7 @@
   document.getElementById("addTask").onclick =
     async () => {
       const text = input.value.trim();
+      const destination = destinationInput.value;
 
       if (!text) {
         alert("Please enter a task.");
@@ -565,6 +635,7 @@
       const task = {
         id: Date.now() + Math.random(),
         text: text,
+        destination: destination,
         status: "Pending",
         result: "",
         createdAt: new Date().toISOString()
@@ -573,6 +644,8 @@
       await saveTask(task);
 
       input.value = "";
+      destinationInput.value = "automatic";
+
       await refreshTasks();
     };
 
